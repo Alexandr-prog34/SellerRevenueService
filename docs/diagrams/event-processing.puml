@@ -1,0 +1,68 @@
+@startuml
+skinparam defaultFontName DejaVu Sans
+skinparam backgroundColor #F8FAFC
+skinparam shadowing false
+skinparam ArrowColor #475569
+hide footbox
+
+title Публикация и обработка событий
+
+actor "Источник событий" as Source
+participant "EventsController" as Api #DBEAFE
+participant "Kafka Producer" as Producer #FFEDD5
+queue "Kafka" as Kafka #FFF7ED
+participant "RevenueConsumer" as Consumer #FFEDD5
+participant "RevenueBatchService" as Batch #FFEDD5
+database "PostgreSQL" as Pg #DCFCE7
+database "Redis" as Redis #F3E8FF
+
+par HTTP-запрос и публикация
+Source -> Api : POST /api/v1/events
+Api -> Api : валидация JSON
+alt Событие валидно
+  Api -> Producer : опубликовать событие
+  Producer -> Kafka : JSON с ключом sellerId
+  alt Kafka подтвердила публикацию
+    Kafka --> Producer : подтверждение записи
+    Producer --> Api : публикация подтверждена
+    Api --> Source : 202 Accepted
+  else Подтверждение не получено
+    Producer --> Api : ошибка публикации
+    Api --> Source : 503 Service Unavailable
+  end
+else Ошибка валидации
+  Api --> Source : 400 Bad Request
+end
+
+else Фоновая обработка после записи в Kafka
+
+Kafka -> Consumer : покупки и возвраты
+Consumer -> Consumer : пакет до 100 сообщений или 1 с\nПроверка событий
+alt В пакете есть корректные события
+  Consumer -> Batch : применить пакет
+  Batch -> Pg : одна транзакция на пакет
+  note over Batch, Pg
+    1. Вставить новые event_id.
+    2. Сгруппировать новые события
+       по продавцу и дню.
+    3. Прибавить суммы к агрегату.
+  end note
+  alt Запись успешна
+    Pg --> Batch : COMMIT и изменённые дни
+    opt Есть изменённые дни
+      Batch -> Redis : удалить ключи этих дней
+      Redis --> Batch : результат попытки удаления
+    end
+    Batch --> Consumer : пакет обработан
+    Consumer -> Kafka : подтвердить offset\nпо каждой партиции
+  else Успешная запись не подтверждена
+    Pg --> Batch : ошибка записи или COMMIT
+    Batch --> Consumer : ошибка записи
+    Consumer -> Consumer : открыть новую сессию\nс подтверждённой позиции
+  end
+else В пакете только некорректные сообщения
+  Consumer -> Consumer : записать предупреждения\nи пропустить сообщения
+  Consumer -> Kafka : подтвердить следующий offset
+end
+end
+@enduml

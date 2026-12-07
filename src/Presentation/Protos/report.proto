@@ -1,0 +1,24 @@
+syntax = "proto3";
+
+option csharp_namespace = "SellerRevenueService.Presentation.Grpc";
+package seller.revenue.v1;
+
+service RevenueService {
+  rpc GetRevenue (GetRevenueRequest) returns (GetRevenueResponse);
+}
+
+message GetRevenueRequest {
+  int64 seller_id = 1;
+  string from = 2;
+  string to = 3;
+}
+
+message GetRevenueResponse {
+  int64 seller_id = 1;
+  string from = 2;
+  string to = 3;
+  string currency = 4;
+  int64 gross_minor = 5;
+  int64 refunds_minor = 6;
+  int64 net_minor = 7;
+}

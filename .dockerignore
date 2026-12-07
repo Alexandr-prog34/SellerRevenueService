@@ -1,0 +1,9 @@
+.git
+.agents
+.aws
+.codex
+.github
+**/bin
+**/obj
+TestResults
+.env

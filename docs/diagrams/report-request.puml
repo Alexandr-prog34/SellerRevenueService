@@ -1,0 +1,35 @@
+@startuml
+skinparam defaultFontName DejaVu Sans
+skinparam backgroundColor #F8FAFC
+skinparam shadowing false
+skinparam ArrowColor #475569
+hide footbox
+
+title Получение отчёта о выручке
+
+actor "Клиент" as Client
+participant "REST / gRPC" as Api #DBEAFE
+participant "RevenueReportService" as Report #DBEAFE
+database "Redis" as Redis #F3E8FF
+database "PostgreSQL" as Pg #DCFCE7
+
+Client -> Api : запрос отчёта за период [from, to)
+Api -> Report : идентификатор продавца и даты
+Report -> Report : проверка параметров
+alt Отчёт за один UTC-день
+  Report -> Redis : прочитать результат
+  alt Результат есть в кеше
+    Redis --> Report : дневные суммы
+  else Промах или Redis недоступен
+    Report -> Pg : прочитать дневные суммы
+    Pg --> Report : продажи и возвраты
+    Report -> Redis : попытаться сохранить результат на 30 с
+  end
+else Отчёт за несколько UTC-дней
+  Report -> Pg : суммировать дневные значения за период
+  Pg --> Report : продажи и возвраты
+end
+Report -> Report : чистая выручка = продажи минус возвраты
+Report --> Api : данные отчёта
+Api --> Client : REST или gRPC ответ
+@enduml

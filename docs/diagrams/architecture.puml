@@ -1,0 +1,39 @@
+@startuml
+top to bottom direction
+skinparam defaultFontName DejaVu Sans
+skinparam backgroundColor #F8FAFC
+skinparam shadowing false
+skinparam ArrowColor #475569
+skinparam componentStyle rectangle
+skinparam wrapWidth 190
+
+title Архитектура SellerRevenueService
+
+actor "Источник событий" as Source
+actor "Клиент отчёта" as Client
+queue "Kafka\nseller-revenue.events.v1" as Kafka #FFF7ED
+
+rectangle "SellerRevenueService · ASP.NET Core" as App #F1F5F9 {
+  component "EventsController\nPOST /api/v1/events" as EventsApi #DBEAFE
+  component "Kafka Producer\nключ sellerId" as Producer #FFEDD5
+  component "Kafka Consumer\nпроверка и накопление пакета" as Consumer #FFEDD5
+  component "Запись пакета\nRevenueBatchService" as Batch #FFEDD5
+  component "REST / gRPC" as Api #DBEAFE
+  component "Чтение отчёта\nRevenueReportService" as Report #DBEAFE
+}
+
+database "PostgreSQL\nID событий и дневные суммы" as Pg #DCFCE7
+database "Redis\nотчёты за один день" as Redis #F3E8FF
+
+Source -down-> EventsApi : покупка или возврат
+EventsApi -down-> Producer
+Producer -right-> Kafka
+Kafka -down-> Consumer
+Consumer -down-> Batch
+Client -down-> Api : продавец и период
+Api -down-> Report
+Batch -down-> Pg : запись пакета
+Batch -down-> Redis : удалить ключи
+Report -down-> Pg : суммы за период
+Report -down-> Redis : чтение и запись кеша
+@enduml
